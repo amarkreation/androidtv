@@ -57,6 +57,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import java.io.File;
 import java.util.HashMap;
+import android.view.KeyEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -102,6 +103,7 @@ public class MainActivity extends Activity {
     private List<Shows.Show> featured = new ArrayList<>();
     private LinearLayout showRails;
     private FrameLayout hero;
+    private ScrollView scroll;
     private ImageView heroImage;
     private TextView heroKicker, heroTitle, heroMeta, heroSummary;
     private int heroIndex;
@@ -217,16 +219,16 @@ public class MainActivity extends Activity {
         ambient.clear();
 
         LinearLayout page = column();
-        page.setPadding(dp(40), dp(24), dp(40), dp(27));   // TV overscan safe area
+        page.setPadding(dp(40), dp(20), dp(40), dp(27));   // TV overscan safe area
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setClipChildren(false);
         LinearLayout hello = column();
-        greeting = text("", 30, Color.WHITE);
+        greeting = text("", 26, Color.WHITE);
         greeting.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         hello.addView(greeting);
-        clock = text("", 14, 0xB3FFFFFF);
+        clock = text("", 13, 0xB3FFFFFF);
         hello.addView(clock);
         header.addView(hello, new LinearLayout.LayoutParams(0, -2, 1));
         Button first = button("Personalize", v -> personalize());
@@ -236,32 +238,31 @@ public class MainActivity extends Activity {
         page.addView(header);
         updateHeader();
 
-        LinearLayout top = new LinearLayout(this);
-        top.setClipChildren(false);
-        top.setPadding(0, dp(14), 0, 0);
-        top.addView(heroView(), new LinearLayout.LayoutParams(0, dp(264), 2.3f));
-        LinearLayout widgets = column();
+        LinearLayout widgets = new LinearLayout(this);
+        widgets.setClipChildren(false);
+        widgets.setPadding(0, dp(10), 0, 0);
         TextView[] w = widget(widgets, "WEATHER", v -> askCity());
         weatherBig = w[0]; weatherInfo = w[1];
         w = widget(widgets, "AIR QUALITY (US)", v -> { fetchedAt = 0; fetchWeather(); });
         aqiBig = w[0]; aqiInfo = w[1];
         w = widget(widgets, "NETWORK", v -> usageAccess());
         netBig = w[0]; netInfo = w[1];
-        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, dp(264), 1);
-        side.leftMargin = dp(16);
-        top.addView(widgets, side);
-        page.addView(top);
+        page.addView(widgets);
         showWeather();
         showNetwork();
 
-        Set<String> favIds = saved("favorites"), hidden = saved("hidden");
-        List<App> favorites = new ArrayList<>(), others = new ArrayList<>();
-        for (App a : loadApps()) {
-            if (hidden.contains(a.id)) continue;
-            (favIds.contains(a.id) ? favorites : others).add(a);
-        }
-        if (!favorites.isEmpty()) appRail(page, name() + "'s favourites", "fav", favorites);
-        appRail(page, favorites.isEmpty() ? "Apps  (hold OK to pin a favourite)" : "All apps", "all", others);
+        // The banner takes whatever is left, so the dock sits at the bottom of the first screen.
+        int free = getResources().getDisplayMetrics().heightPixels - dp(300);
+        page.addView(heroView(), new LinearLayout.LayoutParams(-1, Math.max(dp(150), free)));
+
+        Set<String> hidden = saved("hidden");
+        List<App> apps = new ArrayList<>(), dock = new ArrayList<>();
+        for (App app : loadApps()) if (!hidden.contains(app.id)) apps.add(app);
+        for (String id : dockOrder()) for (App app : apps) if (app.id.equals(id)) dock.add(app);
+        boolean pinned = !dock.isEmpty();
+        if (!pinned) dock.addAll(apps.subList(0, Math.min(tiles(), apps.size())));
+        dockView(page, dock);
+        appRail(page, pinned ? "All apps" : "All apps  (hold OK to pin one to your dock)", "all", apps);
 
         showRails = column();
         page.addView(showRails);
@@ -270,17 +271,29 @@ public class MainActivity extends Activity {
         credit.setPadding(0, dp(18), 0, 0);
         page.addView(credit);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(page);
         FrameLayout root = new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{theme()[0], theme()[1]}));
+        heroImage = new ImageView(this);
+        heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(heroImage, new FrameLayout.LayoutParams(-1, -1));
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xB3000000, 0x40000000, theme()[0]}));
+        root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        showHero();
         if (prefs.getBoolean("motion", true) && prefs.getInt("theme", 0) != 4) {
             glow(root, theme()[2], Gravity.TOP | Gravity.START, 220, 90, 14000);
             glow(root, 0xFF8B5CF6, Gravity.BOTTOM | Gravity.END, -260, -80, 19000);
         }
         root.addView(scroll);
+        final ImageView art = heroImage;
+        final ScrollView list = scroll;
+        list.getViewTreeObserver().addOnScrollChangedListener(() ->
+                art.setImageAlpha(255 - Math.min(200, list.getScrollY() * 255 / dp(320))));
         setContentView(root);
 
         if (animateIn) {
@@ -334,45 +347,103 @@ public class MainActivity extends Activity {
         hero = new FrameLayout(this);
         hero.setFocusable(true);
         hero.setClickable(true);
-        hero.setBackground(shape(false));
-        hero.setPadding(dp(3), dp(3), dp(3), dp(3));
-        heroImage = new ImageView(this);
-        heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.addView(heroImage, new FrameLayout.LayoutParams(-1, -1));
-        View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xF2000000, 0x99000000, 0x14000000}));
-        hero.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout words = column();
         words.setGravity(Gravity.BOTTOM);
-        words.setPadding(dp(22), dp(16), dp(22), dp(18));
+        words.setPadding(dp(10), dp(8), dp(10), dp(8));
         heroKicker = text("", 11, theme()[2]);
-        heroTitle = text("", 28, Color.WHITE);
+        heroTitle = text("", 34, Color.WHITE);
         heroTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        heroTitle.setMaxLines(2);
+        heroTitle.setSingleLine(true);
+        heroTitle.setEllipsize(TextUtils.TruncateAt.END);
         heroMeta = text("", 12, 0xE6FFFFFF);
         heroMeta.setSingleLine(true);
-        heroSummary = text("", 12, 0xB3FFFFFF);
-        heroSummary.setMaxLines(3);
+        heroSummary = text("", 12, 0xCCFFFFFF);
+        heroSummary.setMaxLines(2);
         heroSummary.setEllipsize(TextUtils.TruncateAt.END);
-        words.addView(heroKicker);
-        words.addView(heroTitle);
-        words.addView(heroMeta);
-        words.addView(heroSummary);
-        hero.addView(words, new FrameLayout.LayoutParams(dp(360), -1));
+        for (TextView t : new TextView[]{heroKicker, heroTitle, heroMeta, heroSummary}) {
+            t.setShadowLayer(8, 0, 2, 0xCC000000);
+            words.addView(t);
+        }
+        hero.addView(words, new FrameLayout.LayoutParams(dp(520), -1));
         hero.setOnClickListener(v -> {
             if (!featured.isEmpty()) details(featured.get(heroIndex % featured.size()));
         });
         hero.setOnFocusChangeListener((v, has) -> {
-            v.setBackground(shape(has));
-            if (has) focusedKey = "hero";
+            words.setBackground(has ? shape(true) : null);
+            if (has) {
+                focusedKey = "hero";
+                toTop();
+            }
         });
         hero.setTag("hero");
         if ("hero".equals(focusedKey)) restore = hero;
         return hero;
     }
 
+    private void toTop() {
+        final ScrollView list = scroll;
+        if (list != null) list.post(() -> list.smoothScrollTo(0, 0));
+    }
+
+    // ===== Dock =====
+
+    private int tiles() {
+        return prefs.getInt("tiles", 5);
+    }
+
+    /** Pinned apps in the order chosen by the user. */
+    private List<String> dockOrder() {
+        Set<String> pinned = saved("favorites");
+        List<String> order = new ArrayList<>();
+        for (String id : prefs.getString("order", "").split(",")) {
+            if (pinned.remove(id)) order.add(id);
+        }
+        order.addAll(pinned);   // pins made before ordering existed
+        return order;
+    }
+
+    private void move(String id, int step) {
+        List<String> order = dockOrder();
+        int from = order.indexOf(id), to = from + step;
+        if (from < 0 || to < 0 || to >= order.size()) return;
+        Collections.swap(order, from, to);
+        prefs.edit().putString("order", TextUtils.join(",", order)).apply();
+        focusedKey = "dock:" + id;
+        render();
+    }
+
+    private void dockView(LinearLayout page, List<App> apps) {
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        row.setPadding(dp(16), dp(16), dp(2), dp(16));
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.addView(row);
+        GradientDrawable glass = new GradientDrawable();
+        glass.setCornerRadius(dp(24));
+        glass.setColor(0x33FFFFFF);
+        glass.setStroke(dp(1), 0x40FFFFFF);
+        scroller.setBackground(glass);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        page.addView(scroller, p);
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(112)) / tiles() - dp(14);
+        for (App app : apps) {
+            View card = card(app);
+            card.setOnFocusChangeListener((v, has) -> {
+                if (has) {
+                    focusedKey = (String) v.getTag();
+                    toTop();
+                }
+                highlight(v, has);
+            });
+            add(row, card, "dock:" + app.id, width, width * 9 / 16);
+        }
+    }
+
     private void showHero() {
+        if (heroKicker == null || heroImage == null) return;
         if (featured.isEmpty()) {
             heroKicker.setText("FOR " + name().toUpperCase(Locale.getDefault()));
             heroTitle.setText("Finding shows you'll like");
@@ -482,18 +553,18 @@ public class MainActivity extends Activity {
 
     private void appRail(LinearLayout page, String title, String prefix, List<App> apps) {
         LinearLayout row = rail(page, title);
-        for (App app : apps) add(row, card(app), prefix + ":" + app.id, 160, 96);
+        for (App app : apps) add(row, card(app), prefix + ":" + app.id, dp(150), dp(86));
     }
 
     private void showRail(String title, String prefix, List<Shows.Show> shows) {
         LinearLayout row = rail(showRails, title);
         for (Shows.Show s : shows.subList(0, Math.min(15, shows.size()))) {
-            add(row, poster(s), prefix + ":" + s.id, 118, 172);
+            add(row, poster(s), prefix + ":" + s.id, dp(118), dp(172));
         }
     }
 
     private void add(LinearLayout row, View card, String key, int width, int height) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), dp(height));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, height);
         p.rightMargin = dp(14);
         row.addView(card, p);
         card.setTag(key);
@@ -597,6 +668,11 @@ public class MainActivity extends Activity {
         box.setContentDescription(app.label);
         box.setOnClickListener(v -> open(app.intent));
         box.setOnLongClickListener(v -> { appMenu(app); return true; });
+        box.setOnKeyListener((v, code, event) -> {
+            if (code != KeyEvent.KEYCODE_MENU || event.getAction() != KeyEvent.ACTION_UP) return false;
+            appMenu(app);
+            return true;
+        });
         box.setOnFocusChangeListener((v, has) -> {
             if (has) focusedKey = (String) v.getTag();
             highlight(v, has);
@@ -650,20 +726,28 @@ public class MainActivity extends Activity {
     }
 
     private void appMenu(App app) {
-        String[] items = {
-                saved("favorites").contains(app.id) ? "Remove from favourites" : "Add to favourites",
-                "Hide", "App info / uninstall"};
-        new AlertDialog.Builder(this).setTitle(app.label).setItems(items, (d, which) -> {
-            if (which == 0) toggle("favorites", app.id);
-            else if (which == 1) toggle("hidden", app.id);
-            else open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + app.id)));
-        }).show();
+        final boolean pinned = saved("favorites").contains(app.id);
+        List<String> items = new ArrayList<>();
+        items.add(pinned ? "Remove from dock" : "Add to dock");
+        items.add("Hide");
+        items.add("App info / disable / uninstall");
+        if (pinned) {
+            items.add("Move left in dock");
+            items.add("Move right in dock");
+        }
+        new AlertDialog.Builder(this).setTitle(app.label)
+                .setItems(items.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) toggle("favorites", app.id);
+                    else if (which == 1) toggle("hidden", app.id);
+                    else if (which == 2) open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + app.id)));
+                    else move(app.id, which == 3 ? -1 : 1);
+                }).show();
     }
 
     private void personalize() {
         String[] items = {"Change my name", "Choose theme", "Show hidden apps", "Set weather city",
-                "My show genres", "Animations on / off"};
+                "My show genres", "Animations on / off", "Dock tile size"};
         new AlertDialog.Builder(this).setTitle("Personalize").setItems(items, (d, which) -> {
             if (which == 0) {
                 EditText input = new EditText(this);
@@ -680,6 +764,12 @@ public class MainActivity extends Activity {
                     prefs.edit().putInt("theme", i).apply();
                     render();
                 }).show();
+            } else if (which == 6) {
+                new AlertDialog.Builder(this).setTitle("Apps across the dock")
+                        .setItems(new String[]{"4 (large)", "5", "6", "7 (small)"}, (x, i) -> {
+                            prefs.edit().putInt("tiles", i + 4).apply();
+                            render();
+                        }).show();
             } else if (which == 4) {
                 chooseGenres();
             } else if (which == 5) {
@@ -696,30 +786,29 @@ public class MainActivity extends Activity {
 
     // ===== Widgets =====
 
-    private TextView[] widget(LinearLayout stack, String title, View.OnClickListener action) {
+    private TextView[] widget(LinearLayout row, String title, View.OnClickListener action) {
         LinearLayout box = column();
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(14), dp(5), dp(14), dp(5));
+        box.setPadding(dp(14), dp(6), dp(14), dp(6));
         box.setFocusable(true);
         box.setClickable(true);
         box.setBackground(shape(false));
         box.setOnClickListener(action);
         box.setOnFocusChangeListener((v, has) -> highlight(v, has));
-        box.addView(text(title, 10, theme()[2]));
+        box.addView(text(title, 9, theme()[2]));
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        TextView big = text("", 22, Color.WHITE);
+        TextView big = text("", 20, Color.WHITE);
         big.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         big.setSingleLine(true);
-        TextView info = text("", 10, 0xCCFFFFFF);
-        info.setMaxLines(3);
+        TextView info = text("", 9, 0xCCFFFFFF);
+        info.setLines(3);
         info.setPadding(dp(10), 0, 0, 0);
         line.addView(big);
         line.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         box.addView(line);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 0, 1);
-        if (stack.getChildCount() > 0) p.topMargin = dp(8);
-        stack.addView(box, p);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) p.leftMargin = dp(10);
+        row.addView(box, p);
         return new TextView[]{big, info};
     }
 
