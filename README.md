@@ -23,3 +23,7 @@ modelled values, so they can differ from India's CPCB station readings).
 Network card: live download speed. For daily Wi-Fi usage, press OK and allow usage access.
 If your box has no such screen, run:
 adb shell appops set com.manas.launcher GET_USAGE_STATS allow
+
+## Shows
+Pick genres under Personalize > My show genres. Opening, saving or rejecting a show
+adjusts later picks. Everything is stored on the box. Show data: TVmaze.com (CC BY-SA).
