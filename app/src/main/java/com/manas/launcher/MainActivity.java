@@ -574,29 +574,6 @@ public class MainActivity extends Activity {
                 + DateFormat.format("EEEE, d MMMM", now));
     }
 
-    private void section(LinearLayout page, String title, String prefix, List<App> apps) {
-        TextView t = text(title, 18, theme()[2]);
-        t.setPadding(0, dp(20), 0, dp(6));
-        page.addView(t);
-        LinearLayout row = null;
-        for (int i = 0; i < apps.size(); i++) {
-            if (i % COLUMNS == 0) {
-                row = new LinearLayout(this);
-                row.setClipChildren(false);
-                row.setWeightSum(COLUMNS);
-                page.addView(row);
-            }
-            App app = apps.get(i);
-            View card = card(app);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(104), 1);
-            p.setMargins(dp(6), dp(6), dp(6), dp(6));
-            row.addView(card, p);
-            String key = prefix + ":" + app.id;
-            if (key.equals(focusedKey)) restore = card;
-            card.setTag(key);
-        }
-    }
-
     private View card(final App app) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
